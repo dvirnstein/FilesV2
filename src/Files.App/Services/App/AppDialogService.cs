@@ -27,6 +27,7 @@ namespace Files.App.Services
 				{ typeof(GitHubLoginDialogViewModel), () => new GitHubLoginDialog() },
 				{ typeof(FileTooLargeDialogViewModel), () => new FileTooLargeDialog() },
 				{ typeof(BulkRenameDialogViewModel), () => new BulkRenameDialog() },
+				{ typeof(AIBatchRenameDialogViewModel), () => new AIBatchRenameDialog() },
 				{ typeof(CloneRepoDialogViewModel), () => new CloneRepoDialog() },
 				{ typeof(CompressSkippedItemsDialogViewModel), () => new CompressSkippedItemsDialog() },
 			}.ToFrozenDictionary();
