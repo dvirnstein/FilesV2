@@ -1,9 +1,13 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
+using System.Numerics;
+using Windows.UI.ViewManagement;
 using WinRT;
 
 namespace Files.App.UserControls
@@ -58,6 +62,40 @@ namespace Files.App.UserControls
 			ViewModel.UnloadPreview();
 			PreviewControlPresenter.Content = null;
 			Bindings.StopTracking();
+		}
+
+		// Plays a subtle fade-and-slide entrance when the pane appears, sliding in from whichever
+		// edge it's docked to. Instant otherwise. Respects the OS "show animations" setting, like
+		// the pane drop indicator in ShellPanesPage.
+		private void Root_Loaded(object sender, RoutedEventArgs e)
+		{
+			if (!new UISettings().AnimationsEnabled)
+				return;
+
+			var visual = ElementCompositionPreview.GetElementVisual(this);
+			var compositor = visual.Compositor;
+
+			var offset = Position == PreviewPanePositions.Bottom
+				? new Vector3(0f, 24f, 0f)
+				: new Vector3(24f, 0f, 0f);
+
+			visual.Opacity = 0f;
+			visual.Offset = offset;
+
+			var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f));
+
+			var fade = compositor.CreateScalarKeyFrameAnimation();
+			fade.Target = "Opacity";
+			fade.Duration = TimeSpan.FromMilliseconds(180);
+			fade.InsertKeyFrame(1f, 1f, ease);
+
+			var slide = compositor.CreateVector3KeyFrameAnimation();
+			slide.Target = "Offset";
+			slide.Duration = TimeSpan.FromMilliseconds(180);
+			slide.InsertKeyFrame(1f, Vector3.Zero, ease);
+
+			visual.StartAnimation("Opacity", fade);
+			visual.StartAnimation("Offset", slide);
 		}
 
 		private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
