@@ -1283,12 +1283,25 @@ namespace Files.App.ViewModels.UserControls
 			{
 				var suggestions = new List<NavigationBarSuggestionItem>();
 
-				var commandsData = Commands
-					.Where(command => command.IsAccessibleGlobally
-						&& (command.Description.Contains(commandPaletteText, StringComparison.OrdinalIgnoreCase)
-							|| command.Code.ToString().Contains(commandPaletteText, StringComparison.OrdinalIgnoreCase)))
-					.Where(command => command.Description != Commands.OpenCommandPalette.Description.ToString())
-					.ToList();
+				var query = commandPaletteText.Trim();
+
+				var accessibleCommands = Commands
+					.Where(command => command.IsAccessibleGlobally)
+					.Where(command => command.Description != Commands.OpenCommandPalette.Description.ToString());
+
+				// With no query, keep the full list in its natural (registration) order.
+				// Otherwise fuzzy-match each command and order the results by relevance so the
+				// best match is first (the palette auto-selects the first suggestion for Enter).
+				var commandsData = string.IsNullOrEmpty(query)
+					? accessibleCommands.ToList()
+					: accessibleCommands
+						.Select(command => (command, score: FuzzyMatcher.ScoreBest(query, command.Description, command.Label, command.Code.ToString())))
+						.Where(x => x.score is not null)
+						.OrderByDescending(x => x.score!.Value)
+						.ThenBy(x => x.command.Description.Length)
+						.ThenBy(x => x.command.Description, StringComparer.OrdinalIgnoreCase)
+						.Select(x => x.command)
+						.ToList();
 
 				return (suggestions, commandsData);
 			});
