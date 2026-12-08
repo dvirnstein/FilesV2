@@ -1338,6 +1338,11 @@ namespace Files.App.ViewModels.UserControls
 					await Task.Yield();
 			}
 
+			// The query changed while this run was in flight: a newer run will publish its results,
+			// so don't let these stale ones overwrite them (the first item is what Enter executes).
+			if (OmnibarCommandPaletteModeText != commandPaletteText)
+				return;
+
 			UpdateCommandPaletteSuggestions(newSuggestions);
 		}
 

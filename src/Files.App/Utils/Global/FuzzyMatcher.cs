@@ -11,8 +11,9 @@ namespace Files.App.Utils
 	/// A query matches a target when every query character appears in the target, in order,
 	/// but not necessarily contiguously (e.g. "nf" matches "New folder"). The returned score
 	/// rewards contiguous runs, matches at word boundaries and camelCase humps, and matches
-	/// near the start of the target, while penalizing gaps. A higher score is a better match.
-	/// Matching is case-insensitive.
+	/// near the start of the target, while penalizing gaps. Queries whose characters all land
+	/// on word starts (acronym-style, e.g. "nf" for "Create new folder") are ranked highest.
+	/// A higher score is a better match. Matching is case-insensitive.
 	/// </remarks>
 	public static class FuzzyMatcher
 	{
@@ -29,12 +30,21 @@ namespace Files.App.Utils
 		private const int FirstCharBonus = 8;
 
 		// Subtracted per character of distance from the target start to the first match (capped).
+		// A first match on a word start is penalized far less than one in the middle of a word.
 		private const int LeadingGapPenalty = 3;
+		private const int WordStartLeadingGapPenalty = 1;
 		private const int LeadingGapCap = 6;
 
 		// Subtracted per unmatched character in a gap between two matches (capped per gap).
 		private const int GapPenalty = 1;
 		private const int GapCap = 4;
+
+		// Subtracted when a match lands mid-word in a later word than the previous match
+		// (e.g. the "m" of "Item" in "CopyItemPath" for "cmp"), which is rarely what was meant.
+		private const int MidWordJumpPenalty = 10;
+
+		// Added when every query character can be matched on a word start (acronym-style match).
+		private const int AcronymBonus = 25;
 
 		// Whole-target bonuses that keep literal matches ahead of scattered subsequence matches.
 		private const int PrefixBonus = 20;
@@ -55,51 +65,15 @@ namespace Files.App.Utils
 			if (string.IsNullOrEmpty(target))
 				return null;
 
-			int queryIndex = 0;
-			int score = 0;
-			int firstMatchIndex = -1;
-			int previousMatchIndex = -1;
-
-			for (int targetIndex = 0; targetIndex < target!.Length && queryIndex < query!.Length; targetIndex++)
-			{
-				if (char.ToLowerInvariant(target[targetIndex]) != char.ToLowerInvariant(query[queryIndex]))
-					continue;
-
-				if (firstMatchIndex < 0)
-					firstMatchIndex = targetIndex;
-
-				int charScore = MatchBonus;
-
-				if (previousMatchIndex >= 0 && targetIndex == previousMatchIndex + 1)
-					charScore += ConsecutiveBonus;
-
-				bool atStart = targetIndex == 0;
-				bool afterSeparator = targetIndex > 0 && IsSeparator(target[targetIndex - 1]);
-				bool camelHump = targetIndex > 0 && char.IsLower(target[targetIndex - 1]) && char.IsUpper(target[targetIndex]);
-				if (atStart || afterSeparator || camelHump)
-					charScore += WordStartBonus;
-
-				if (targetIndex == 0 && queryIndex == 0)
-					charScore += FirstCharBonus;
-
-				if (previousMatchIndex >= 0)
-				{
-					int gap = targetIndex - previousMatchIndex - 1;
-					if (gap > 0)
-						charScore -= GapPenalty * Math.Min(gap, GapCap);
-				}
-
-				score += charScore;
-				previousMatchIndex = targetIndex;
-				queryIndex++;
-			}
-
-			// Not every query character was matched: not a subsequence.
-			if (queryIndex < query!.Length)
+			// Greedy alignment: takes the first occurrence of each query character.
+			var greedy = Align(query, target, wordStartsOnly: false);
+			if (greedy is null)
 				return null;
 
-			if (firstMatchIndex > 0)
-				score -= LeadingGapPenalty * Math.Min(firstMatchIndex, LeadingGapCap);
+			// Word-start alignment: may find a better alignment the greedy pass skipped,
+			// e.g. "nf" on "Unpin new folder" should use "new folder", not "Unpin ... folder".
+			var acronym = Align(query, target, wordStartsOnly: true);
+			int score = acronym is int acronymScore ? Math.Max(greedy.Value, acronymScore + AcronymBonus) : greedy.Value;
 
 			int literalIndex = target.IndexOf(query, StringComparison.OrdinalIgnoreCase);
 			if (literalIndex == 0)
@@ -133,6 +107,83 @@ namespace Files.App.Utils
 			}
 
 			return best;
+		}
+
+		// Matches each query character, in order, at its first possible position in the target
+		// (only at word starts when wordStartsOnly is set) and scores that alignment.
+		// Returns null when not every query character could be matched.
+		private static int? Align(string query, string target, bool wordStartsOnly)
+		{
+			int queryIndex = 0;
+			int score = 0;
+			int firstMatchIndex = -1;
+			int previousMatchIndex = -1;
+
+			for (int targetIndex = 0; targetIndex < target.Length && queryIndex < query.Length; targetIndex++)
+			{
+				if (char.ToLowerInvariant(target[targetIndex]) != char.ToLowerInvariant(query[queryIndex]))
+					continue;
+
+				bool isWordStart = IsWordStart(target, targetIndex);
+				if (wordStartsOnly && !isWordStart)
+					continue;
+
+				if (firstMatchIndex < 0)
+					firstMatchIndex = targetIndex;
+
+				int charScore = MatchBonus;
+
+				if (previousMatchIndex >= 0 && targetIndex == previousMatchIndex + 1)
+					charScore += ConsecutiveBonus;
+
+				if (isWordStart)
+					charScore += WordStartBonus;
+
+				if (targetIndex == 0 && queryIndex == 0)
+					charScore += FirstCharBonus;
+
+				if (previousMatchIndex >= 0)
+				{
+					int gap = targetIndex - previousMatchIndex - 1;
+					if (gap > 0)
+						charScore -= GapPenalty * Math.Min(gap, GapCap);
+
+					if (!isWordStart && HasWordStartBetween(target, previousMatchIndex + 1, targetIndex))
+						charScore -= MidWordJumpPenalty;
+				}
+
+				score += charScore;
+				previousMatchIndex = targetIndex;
+				queryIndex++;
+			}
+
+			if (queryIndex < query.Length)
+				return null;
+
+			if (firstMatchIndex > 0)
+			{
+				int penalty = IsWordStart(target, firstMatchIndex) ? WordStartLeadingGapPenalty : LeadingGapPenalty;
+				score -= penalty * Math.Min(firstMatchIndex, LeadingGapCap);
+			}
+
+			return score;
+		}
+
+		private static bool IsWordStart(string target, int index)
+			=> index == 0
+				|| IsSeparator(target[index - 1])
+				|| (char.IsLower(target[index - 1]) && char.IsUpper(target[index]));
+
+		// Whether any index in [start, end) begins a word.
+		private static bool HasWordStartBetween(string target, int start, int end)
+		{
+			for (int index = start; index < end; index++)
+			{
+				if (IsWordStart(target, index))
+					return true;
+			}
+
+			return false;
 		}
 
 		private static bool IsSeparator(char c)
