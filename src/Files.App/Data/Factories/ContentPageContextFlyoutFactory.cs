@@ -404,6 +404,10 @@ namespace Files.App.Data.Factories
 					IsPrimary = true,
 					IsVisible = itemsSelected
 				}.Build(),
+				new ContextMenuFlyoutItemViewModelBuilder(Commands.AIRename)
+				{
+					IsVisible = Commands.AIRename.IsExecutable
+				}.Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.ShareItem)
 				{
 					IsPrimary = true,

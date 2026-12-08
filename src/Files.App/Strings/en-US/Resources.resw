@@ -4960,4 +4960,31 @@
   <data name="Other" xml:space="preserve">
     <value>Other</value>
   </data>
+  <data name="AIRename" xml:space="preserve">
+    <value>Rename with AI</value>
+  </data>
+  <data name="AIRenameDescription" xml:space="preserve">
+    <value>Rename selected items with AI</value>
+  </data>
+  <data name="AIRenameDialogTitle" xml:space="preserve">
+    <value>Rename with AI</value>
+  </data>
+  <data name="AIRenameInstructionLabel" xml:space="preserve">
+    <value>Describe how to rename these items</value>
+  </data>
+  <data name="AIRenameInstructionPlaceholder" xml:space="preserve">
+    <value>e.g. make the names lowercase and replace spaces with hyphens</value>
+  </data>
+  <data name="AIRenameGenerate" xml:space="preserve">
+    <value>Generate names</value>
+  </data>
+  <data name="AIRenameExtensionsNote" xml:space="preserve">
+    <value>File extensions are kept. Review the suggested names before renaming.</value>
+  </data>
+  <data name="AIRenameUnavailable" xml:space="preserve">
+    <value>AI renaming isn't available on this device.</value>
+  </data>
+  <data name="AIRenameFailed" xml:space="preserve">
+    <value>Couldn't generate names. Try rephrasing your instruction.</value>
+  </data>
 </root>
