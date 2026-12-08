@@ -174,40 +174,15 @@ namespace Files.App.ViewModels.Layouts
 							// Some applications such as Edge can't raise the drop event by the Move flag (#14008), so we set the Copy flag as well.
 							e.AcceptedOperation = DataPackageOperation.Move | DataPackageOperation.Copy;
 						}
-						else if (e.Modifiers.HasFlag(DragDropModifiers.Alt) || e.Modifiers.HasFlag(DragDropModifiers.Control | DragDropModifiers.Shift))
-						{
-							e.DragUIOverride.Caption = string.Format(Strings.LinkToFolderCaptionText.GetLocalizedResource(), folderName);
-							e.AcceptedOperation = DataPackageOperation.Link;
-						}
-						else if (e.Modifiers.HasFlag(DragDropModifiers.Control))
-						{
-							e.DragUIOverride.Caption = string.Format(Strings.CopyToFolderCaptionText.GetLocalizedResource(), folderName);
-							e.AcceptedOperation = DataPackageOperation.Copy;
-						}
-						else if (e.Modifiers.HasFlag(DragDropModifiers.Shift))
-						{
-							e.DragUIOverride.Caption = string.Format(Strings.MoveToFolderCaptionText.GetLocalizedResource(), folderName);
-							// Some applications such as Edge can't raise the drop event by the Move flag (#14008), so we set the Copy flag as well.
-							e.AcceptedOperation = DataPackageOperation.Move | DataPackageOperation.Copy;
-						}
-						else if (draggedItems.Any(x =>
-							x.Item is ZipStorageFile ||
-							x.Item is ZipStorageFolder) ||
-							ZipStorageFolder.IsZipPath(workingDirectory))
-						{
-							e.DragUIOverride.Caption = string.Format(Strings.CopyToFolderCaptionText.GetLocalizedResource(), folderName);
-							e.AcceptedOperation = DataPackageOperation.Copy;
-						}
-						else if (draggedItems.AreItemsInSameDrive(workingDirectoryPath))
-						{
-							e.DragUIOverride.Caption = string.Format(Strings.MoveToFolderCaptionText.GetLocalizedResource(), folderName);
-							// Some applications such as Edge can't raise the drop event by the Move flag (#14008), so we set the Copy flag as well.
-							e.AcceptedOperation = DataPackageOperation.Move | DataPackageOperation.Copy;
-						}
 						else
 						{
-							e.DragUIOverride.Caption = string.Format(Strings.CopyToFolderCaptionText.GetLocalizedResource(), folderName);
-							e.AcceptedOperation = DataPackageOperation.Copy;
+							var isTargetZip = draggedItems.Any(x => x.Item is ZipStorageFile || x.Item is ZipStorageFolder)
+								|| ZipStorageFolder.IsZipPath(workingDirectory);
+							var (operation, captionResource) = DragDropHelpers.GetDropOperationAndCaption(
+								e.Modifiers, isTargetZip, draggedItems.AreItemsInSameDrive(workingDirectoryPath));
+
+							e.DragUIOverride.Caption = string.Format(captionResource.GetLocalizedResource(), folderName);
+							e.AcceptedOperation = operation;
 						}
 
 						_itemManipulationModel.ClearSelection();
