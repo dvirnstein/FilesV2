@@ -72,6 +72,8 @@ namespace Files.App.UserControls
 			if (!new UISettings().AnimationsEnabled)
 				return;
 
+			// Animate Translation rather than Offset, which XAML layout owns and would overwrite.
+			ElementCompositionPreview.SetIsTranslationEnabled(this, true);
 			var visual = ElementCompositionPreview.GetElementVisual(this);
 			var compositor = visual.Compositor;
 
@@ -80,7 +82,7 @@ namespace Files.App.UserControls
 				: new Vector3(24f, 0f, 0f);
 
 			visual.Opacity = 0f;
-			visual.Offset = offset;
+			visual.Properties.InsertVector3("Translation", offset);
 
 			var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f));
 
@@ -90,12 +92,12 @@ namespace Files.App.UserControls
 			fade.InsertKeyFrame(1f, 1f, ease);
 
 			var slide = compositor.CreateVector3KeyFrameAnimation();
-			slide.Target = "Offset";
+			slide.Target = "Translation";
 			slide.Duration = TimeSpan.FromMilliseconds(180);
 			slide.InsertKeyFrame(1f, Vector3.Zero, ease);
 
 			visual.StartAnimation("Opacity", fade);
-			visual.StartAnimation("Offset", slide);
+			visual.StartAnimation("Translation", slide);
 		}
 
 		private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
