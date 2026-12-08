@@ -47,7 +47,7 @@
 					Height="20"
 					VerticalAlignment="Center"
 					IsActive="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
-					Visibility="{x:Bind ViewModel.IsGenerating, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+					Visibility="{x:Bind ViewModel.IsGenerating, Mode=OneWay}" />
 
 				<Button
 					Command="{x:Bind ViewModel.GenerateCommand}"
