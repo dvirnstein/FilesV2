@@ -276,6 +276,14 @@ namespace Files.App.Utils.Storage
 
 			if (!_isNativeConfigured)
 			{
+				// Pick the CPU build ourselves: LLamaSharp's own AVX detection reports none under NativeAOT,
+				// which loads the slowest build. No GPU builds are shipped, so don't look for them.
+				NativeLibraryConfig.All
+					.WithCuda(false)
+					.WithVulkan(false)
+					.WithAvx(Hardware.AvxLevel)
+					.WithAutoFallback(true);
+
 				NativeLibraryConfig.All.WithLogCallback((level, message) =>
 				{
 					if (level is LLamaLogLevel.Error)
@@ -413,16 +421,40 @@ namespace Files.App.Utils.Storage
 		public long EstimatedMemoryBytes => SizeBytes + SizeBytes / 4 + 512L * 1024 * 1024;
 	}
 
-	public sealed partial record LocalHardwareInfo(long TotalMemoryBytes, int PhysicalCores, bool HasAvx2)
+	public sealed partial record LocalHardwareInfo(long TotalMemoryBytes, int PhysicalCores, AvxLevel AvxLevel)
 	{
+		/// <summary>Whether the processor has the vector instructions that make the larger models usable (arm64 always does).</summary>
+		public bool HasAvx2 => AvxLevel >= AvxLevel.Avx2 || RuntimeInformation.ProcessArchitecture is Architecture.Arm64;
+
 		public static LocalHardwareInfo Detect()
 		{
 			var cores = CountPhysicalCores();
 			return new(
 				GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
 				cores > 0 ? cores : Math.Max(1, Environment.ProcessorCount / 2),
-				System.Runtime.Intrinsics.X86.Avx2.IsSupported || RuntimeInformation.ProcessArchitecture is Architecture.Arm64);
+				DetectAvxLevel());
 		}
+
+		// Asks Windows rather than System.Runtime.Intrinsics, whose IsSupported checks report the compile-time
+		// baseline (no AVX) in the NativeAOT release build
+		private static AvxLevel DetectAvxLevel()
+		{
+			const uint PF_AVX_INSTRUCTIONS_AVAILABLE = 39;
+			const uint PF_AVX2_INSTRUCTIONS_AVAILABLE = 40;
+			const uint PF_AVX512F_INSTRUCTIONS_AVAILABLE = 41;
+
+			if (RuntimeInformation.ProcessArchitecture is not Architecture.X64)
+				return AvxLevel.None;
+
+			return IsProcessorFeaturePresent(PF_AVX512F_INSTRUCTIONS_AVAILABLE) ? AvxLevel.Avx512
+				: IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) ? AvxLevel.Avx2
+				: IsProcessorFeaturePresent(PF_AVX_INSTRUCTIONS_AVAILABLE) ? AvxLevel.Avx
+				: AvxLevel.None;
+		}
+
+		[LibraryImport("kernel32.dll")]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		private static partial bool IsProcessorFeaturePresent(uint processorFeature);
 
 		private static int CountPhysicalCores()
 		{
