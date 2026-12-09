@@ -44,6 +44,18 @@ namespace Files.App.Utils.Storage
 
 		private static readonly TimeSpan LockTimeout = TimeSpan.FromMilliseconds(500);
 
+		private const string LocalTaskKey = "search";
+
+		private static readonly TimeSpan LocalLockTimeout = TimeSpan.FromSeconds(30);
+
+		// Constrains the local model's reply to the JSON object the prompt asks for
+		private const string LocalGrammar = """
+			root ::= "{" pair ("," " "? pair)* "}" | "{}"
+			pair ::= key ":" " "? list
+			key ::= "\"kinds\"" | "\"extensions\"" | "\"nameContains\"" | "\"modified\"" | "\"created\"" | "\"size\""
+			list ::= "[" string ("," " "? string)* "]"
+			""" + "\nstring ::= " + LocalLanguageModel.JsonStringRule;
+
 		private static readonly SemaphoreSlim _modelLock = new(1, 1);
 		private static int _isPrewarming;
 		private static LanguageModel? _model;
@@ -64,7 +76,27 @@ namespace Files.App.Utils.Storage
 			&& !query.Contains(':', StringComparison.Ordinal)
 			&& query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3;
 
+		/// <summary>
+		/// Returns whether a language model can translate queries: the Windows on-device model, or the
+		/// local CPU model once it is downloaded.
+		/// </summary>
 		public static bool IsAvailable()
+			=> IsWindowsModelAvailable() || LocalLanguageModel.IsInstalled;
+
+		/// <summary>
+		/// Returns whether a language model is available or can be downloaded, so the setting can be offered.
+		/// </summary>
+		public static bool IsSupported()
+			=> IsWindowsModelAvailable() || LocalLanguageModel.IsSupported;
+
+		/// <summary>
+		/// Returns whether the AI features run on <see cref="LocalLanguageModel"/>, because the Windows
+		/// on-device model is unavailable, so its download can be offered and managed.
+		/// </summary>
+		public static bool UsesLocalModel()
+			=> !IsWindowsModelAvailable() && LocalLanguageModel.IsSupported;
+
+		private static bool IsWindowsModelAvailable()
 		{
 			if (_availability is not Availability.Unknown)
 				return _availability is Availability.Available;
@@ -97,8 +129,11 @@ namespace Files.App.Utils.Storage
 
 		public static async Task<string?> TryTranslateToAqsAsync(string query, CancellationToken token)
 		{
-			if (!IsNaturalLanguageQuery(query) || !IsAvailable())
+			if (!IsNaturalLanguageQuery(query))
 				return null;
+
+			if (!IsWindowsModelAvailable())
+				return LocalLanguageModel.IsInstalled ? await TranslateLocallyAsync(query, token) : null;
 
 			try
 			{
@@ -141,6 +176,12 @@ namespace Files.App.Utils.Storage
 		/// </summary>
 		public static void Prewarm()
 		{
+			if (!IsWindowsModelAvailable())
+			{
+				LocalLanguageModel.Prewarm(LocalTaskKey, BuildSystemPrompt());
+				return;
+			}
+
 			if (_context is not null || Interlocked.Exchange(ref _isPrewarming, 1) is 1)
 				return;
 
@@ -197,10 +238,7 @@ namespace Files.App.Utils.Storage
 			var language = CultureInfo.CurrentUICulture.EnglishName;
 			if (_context is null || _contextDate != today || _contextLanguage != language)
 			{
-				var prompt = SystemPromptTemplate
-					.Replace("{Today}", today.ToString("yyyy-MM-dd"), StringComparison.Ordinal)
-					.Replace("{Year}", today.ToString("yyyy"), StringComparison.Ordinal)
-					.Replace("{Language}", language, StringComparison.Ordinal);
+				var prompt = BuildSystemPrompt();
 
 				_context?.Dispose();
 				_context = await Task.Run(() => model.CreateContext(prompt));
@@ -209,6 +247,39 @@ namespace Files.App.Utils.Storage
 			}
 
 			return (model, _context);
+		}
+
+		private static string BuildSystemPrompt()
+		{
+			var today = DateOnly.FromDateTime(DateTime.Now);
+			return SystemPromptTemplate
+				.Replace("{Today}", today.ToString("yyyy-MM-dd"), StringComparison.Ordinal)
+				.Replace("{Year}", today.ToString("yyyy"), StringComparison.Ordinal)
+				.Replace("{Language}", CultureInfo.CurrentUICulture.EnglishName, StringComparison.Ordinal);
+		}
+
+		private static async Task<string?> TranslateLocallyAsync(string query, CancellationToken token)
+		{
+			try
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				// Wait for a prewarm that started while the query was typed, but not for a stuck request
+				var response = await LocalLanguageModel.GenerateAsync(LocalTaskKey, BuildSystemPrompt(), $"Request: {query.Trim()}", LocalGrammar, 96, token, LocalLockTimeout);
+				var aqs = BuildAqs(response);
+
+				App.Logger.LogInformation("Natural language search (local model): {Result} ({Elapsed} ms)", aqs is null ? "no filters" : "translated", stopwatch.ElapsedMilliseconds);
+				return aqs;
+			}
+			catch (OperationCanceledException)
+			{
+				return null;
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Natural language search with the local model failed");
+				return null;
+			}
 		}
 
 		// Callers must hold _modelLock

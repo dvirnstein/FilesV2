@@ -278,6 +278,7 @@ namespace Files.App.UserControls
 						? x.Name
 						: args.Text;
 
+					await viewModel.OfferLocalModelForSearchAsync(searchQuery);
 					shellPage?.SubmitSearch(searchQuery); // use the resolved shellPage for consistency
 					viewModel.SaveSearchQueryToList(searchQuery);
 				}

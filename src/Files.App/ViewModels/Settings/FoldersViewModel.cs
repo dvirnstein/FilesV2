@@ -352,7 +352,38 @@ namespace Files.App.ViewModels.Settings
 
 		private async Task DetectNaturalLanguageSearchSupportAsync()
 		{
-			IsNaturalLanguageSearchSupported = await Task.Run(NaturalLanguageSearch.IsAvailable);
+			IsNaturalLanguageSearchSupported = await Task.Run(NaturalLanguageSearch.IsSupported);
+			IsLocalModelUsed = await Task.Run(NaturalLanguageSearch.UsesLocalModel);
+			UpdateLocalModelDescription();
+		}
+
+		private bool isLocalModelUsed;
+		/// <summary>Whether the AI features run on the downloadable local model, so its setting is shown.</summary>
+		public bool IsLocalModelUsed
+		{
+			get => isLocalModelUsed;
+			private set => SetProperty(ref isLocalModelUsed, value);
+		}
+
+		private string localModelDescription = string.Empty;
+		public string LocalModelDescription
+		{
+			get => localModelDescription;
+			private set => SetProperty(ref localModelDescription, value);
+		}
+
+		[RelayCommand]
+		private async Task ManageLocalModelAsync()
+		{
+			await Ioc.Default.GetRequiredService<IDialogService>().ShowDialogAsync(new LocalModelDialogViewModel());
+			UpdateLocalModelDescription();
+		}
+
+		private void UpdateLocalModelDescription()
+		{
+			LocalModelDescription = LocalLanguageModel.InstalledModel is { } model
+				? string.Format(Strings.SettingsLocalModelDownloaded.GetLocalizedResource(), $"{model.DisplayName} ({LocalModelOption.FormatSize(model.SizeBytes)})")
+				: Strings.SettingsLocalModelNotDownloaded.GetLocalizedResource();
 		}
 
 		private string sizeUnitFormat = null!;

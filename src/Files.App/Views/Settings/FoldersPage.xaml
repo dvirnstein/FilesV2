@@ -220,6 +220,17 @@
 				<ToggleSwitch AutomationProperties.Name="{helpers:ResourceString Name=SettingsNaturalLanguageSearch}" IsOn="{x:Bind ViewModel.EnableNaturalLanguageSearch, Mode=TwoWay}" />
 			</wctcontrols:SettingsCard>
 
+			<!--  Local AI model, used where the Windows on-device model isn't available  -->
+			<wctcontrols:SettingsCard
+				Description="{x:Bind ViewModel.LocalModelDescription, Mode=OneWay}"
+				Header="{helpers:ResourceString Name=SettingsLocalModel}"
+				Visibility="{x:Bind ViewModel.IsLocalModelUsed, Mode=OneWay}">
+				<wctcontrols:SettingsCard.HeaderIcon>
+					<FontIcon Glyph="&#xE950;" />
+				</wctcontrols:SettingsCard.HeaderIcon>
+				<Button Command="{x:Bind ViewModel.ManageLocalModelCommand}" Content="{helpers:ResourceString Name=SettingsLocalModelManage}" />
+			</wctcontrols:SettingsCard>
+
 			<!--  Folder aliases  -->
 			<wctcontrols:SettingsExpander Header="{helpers:ResourceString Name=FolderAliases}">
 				<wctcontrols:SettingsExpander.HeaderIcon>

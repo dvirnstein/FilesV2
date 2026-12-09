@@ -12,8 +12,9 @@ namespace Files.App.Utils.Storage
 {
 	/// <summary>
 	/// Produces suggested file names from a natural-language instruction using the on-device
-	/// Windows language model. Keeps its own model and context so it does not interfere with
-	/// <see cref="NaturalLanguageSearch"/>, which prompts the same model for a different task.
+	/// Windows language model, or <see cref="LocalLanguageModel"/> where that is unavailable. Keeps its
+	/// own model and context so it does not interfere with <see cref="NaturalLanguageSearch"/>, which
+	/// prompts the same model for a different task.
 	/// </summary>
 	public static class AIFileRenameService
 	{
@@ -45,6 +46,8 @@ namespace Files.App.Utils.Storage
 
 		private const string LanguageModelFeatureId = "com.microsoft.windows.ai.languagemodel";
 
+		private const string LocalTaskKey = "rename";
+
 		// FilesDev token; release builds use the one injected by the CI workflow.
 		// Mirrors NaturalLanguageSearch; the unlock attestation is not a secret.
 		private const string DevLafToken = "RapDMzls5MTMoiKTQZZ3mg==";
@@ -62,10 +65,34 @@ namespace Files.App.Utils.Storage
 		}
 
 		/// <summary>
-		/// Returns whether the on-device language model is present and ready, so callers can hide
-		/// the feature when it is not. Cheap after the first call; the result is cached.
+		/// Returns whether a language model can run renames: the Windows on-device model, or the local
+		/// CPU model once it is downloaded.
 		/// </summary>
 		public static bool IsAvailable()
+			=> IsWindowsModelAvailable() || LocalLanguageModel.IsInstalled;
+
+		/// <summary>
+		/// Returns whether a language model is available or can be downloaded, so callers can offer the
+		/// feature and prompt for the download on first use.
+		/// </summary>
+		public static bool IsSupported()
+			=> IsWindowsModelAvailable() || LocalLanguageModel.IsSupported;
+
+		/// <summary>
+		/// Loads the local model in the background so the first suggestion comes sooner. Does nothing
+		/// when the Windows model is used, which loads quickly.
+		/// </summary>
+		public static void Prewarm()
+		{
+			if (!IsWindowsModelAvailable())
+				LocalLanguageModel.Prewarm(LocalTaskKey, SystemPrompt);
+		}
+
+		/// <summary>
+		/// Returns whether the Windows on-device language model is present and ready. Cheap after the
+		/// first call; the result is cached.
+		/// </summary>
+		private static bool IsWindowsModelAvailable()
 		{
 			if (_availability is not Availability.Unknown)
 				return _availability is Availability.Available;
@@ -106,8 +133,11 @@ namespace Files.App.Utils.Storage
 		/// </returns>
 		public static async Task<IReadOnlyList<string>?> SuggestNamesAsync(IReadOnlyList<string> currentNames, string instruction, CancellationToken token)
 		{
-			if (currentNames.Count is 0 || string.IsNullOrWhiteSpace(instruction) || !IsAvailable())
+			if (currentNames.Count is 0 || string.IsNullOrWhiteSpace(instruction))
 				return null;
+
+			if (!IsWindowsModelAvailable())
+				return LocalLanguageModel.IsInstalled ? await SuggestNamesLocallyAsync(currentNames, instruction, token) : null;
 
 			try
 			{
@@ -122,14 +152,8 @@ namespace Files.App.Utils.Storage
 			{
 				var (model, context) = await GetModelAndContextAsync();
 
-				var request = new StringBuilder();
-				request.Append("Instruction: ").AppendLine(instruction.Trim());
-				request.AppendLine("Files:");
-				for (int i = 0; i < currentNames.Count; i++)
-					request.Append(i + 1).Append(". ").AppendLine(currentNames[i]);
-
 				var options = new LanguageModelOptions() { Temperature = 0f, TopK = 1 };
-				var result = await model.GenerateResponseAsync(context, request.ToString(), options).AsTask(token);
+				var result = await model.GenerateResponseAsync(context, BuildRequest(currentNames, instruction), options).AsTask(token);
 
 				if (result.Status is not LanguageModelResponseStatus.Complete)
 				{
@@ -158,6 +182,45 @@ namespace Files.App.Utils.Storage
 			{
 				_modelLock.Release();
 			}
+		}
+
+		private static async Task<IReadOnlyList<string>?> SuggestNamesLocallyAsync(IReadOnlyList<string> currentNames, string instruction, CancellationToken token)
+		{
+			// Constrain the reply to a JSON array of exactly one valid file name per input
+			var grammar = new StringBuilder("root ::= \"[\" name");
+			for (int i = 1; i < currentNames.Count; i++)
+				grammar.Append(" \",\" \" \"? name");
+
+			grammar.Append(" \"]\"\nname ::= ").Append(LocalLanguageModel.FileNameStringRule);
+
+			// Room for each name to grow to about twice its length, plus quotes and separators
+			var maxTokens = currentNames.Sum(name => name.Length) + currentNames.Count * 16 + 8;
+
+			try
+			{
+				var response = await LocalLanguageModel.GenerateAsync(LocalTaskKey, SystemPrompt, BuildRequest(currentNames, instruction), grammar.ToString(), maxTokens, token);
+				return ParseNames(response, currentNames.Count);
+			}
+			catch (OperationCanceledException)
+			{
+				return null;
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "AI rename with the local model failed");
+				return null;
+			}
+		}
+
+		private static string BuildRequest(IReadOnlyList<string> currentNames, string instruction)
+		{
+			var request = new StringBuilder();
+			request.Append("Instruction: ").AppendLine(instruction.Trim());
+			request.AppendLine("Files:");
+			for (int i = 0; i < currentNames.Count; i++)
+				request.Append(i + 1).Append(". ").AppendLine(currentNames[i]);
+
+			return request.ToString();
 		}
 
 		private static bool TryUnlockFeature()

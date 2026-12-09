@@ -28,6 +28,7 @@ namespace Files.App.Services
 				{ typeof(FileTooLargeDialogViewModel), () => new FileTooLargeDialog() },
 				{ typeof(BulkRenameDialogViewModel), () => new BulkRenameDialog() },
 				{ typeof(AIBatchRenameDialogViewModel), () => new AIBatchRenameDialog() },
+				{ typeof(LocalModelDialogViewModel), () => new LocalModelDialog() },
 				{ typeof(CloneRepoDialogViewModel), () => new CloneRepoDialog() },
 				{ typeof(CompressSkippedItemsDialogViewModel), () => new CompressSkippedItemsDialog() },
 			}.ToFrozenDictionary();
