@@ -20,14 +20,14 @@ namespace Files.App.Actions
 		public RichGlyph Glyph
 			=> new(themedIconStyle: "App.ThemedIcons.Rename");
 
-		// Only offered when a selection exists on a page that supports renaming and the
-		// on-device model is available, so the command stays hidden where it cannot run.
+		// Only offered when a selection exists on a page that supports renaming and a model is
+		// available or can be downloaded, so the command stays hidden where it cannot run.
 		public bool IsExecutable =>
 			context.ShellPage is not null &&
 			IsPageTypeValid() &&
 			context.ShellPage.SlimContentPage is not null &&
 			context.HasSelection &&
-			AIFileRenameService.IsAvailable();
+			AIFileRenameService.IsSupported();
 
 		public AIRenameAction()
 		{
@@ -38,8 +38,17 @@ namespace Files.App.Actions
 
 		public async Task ExecuteAsync(object? parameter = null)
 		{
-			var viewModel = new AIBatchRenameDialogViewModel();
 			var dialogService = Ioc.Default.GetRequiredService<IDialogService>();
+
+			// Without the Windows model, the local one has to be downloaded first
+			if (!AIFileRenameService.IsAvailable())
+			{
+				await dialogService.ShowDialogAsync(new LocalModelDialogViewModel());
+				if (!AIFileRenameService.IsAvailable())
+					return;
+			}
+
+			var viewModel = new AIBatchRenameDialogViewModel();
 			await dialogService.ShowDialogAsync(viewModel);
 		}
 

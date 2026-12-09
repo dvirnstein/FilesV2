@@ -82,6 +82,8 @@ namespace Files.App.ViewModels.Dialogs
 		public AIBatchRenameDialogViewModel()
 		{
 			IsModelAvailable = AIFileRenameService.IsAvailable();
+			if (IsModelAvailable)
+				AIFileRenameService.Prewarm();
 
 			foreach (var item in context.SelectedItems)
 			{

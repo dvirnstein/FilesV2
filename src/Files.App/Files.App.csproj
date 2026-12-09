@@ -128,6 +128,8 @@
         <PackageReference Include="DiscUtils.Udf" />
         <PackageReference Include="FluentFTP" />
         <PackageReference Include="LibGit2Sharp" />
+        <PackageReference Include="LLamaSharp" />
+        <PackageReference Include="LLamaSharp.Backend.Cpu" ExcludeAssets="build" GeneratePathProperty="true" />
         <PackageReference Include="MessageFormat" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
         <PackageReference Include="Microsoft.Extensions.Logging" />
@@ -143,6 +145,19 @@
         <PackageReference Include="TagLibSharp" />
         <PackageReference Include="UTF.Unknown" />
         <PackageReference Include="Microsoft.Windows.CsWinRT" />
+    </ItemGroup>
+
+    <!--
+        CPU builds of llama.cpp for the local language model (used when the Windows on-device model is unavailable).
+        The package's own props would copy every OS's binaries on platforms it has none for (x86), so copy only
+        this platform's, without the unused multimodal library. Each AVX level is kept; LLamaSharp picks one at runtime.
+    -->
+    <ItemGroup Condition="Exists('$(PkgLLamaSharp_Backend_Cpu)\LLamaSharpRuntimes\$(RuntimeIdentifier)\native')">
+        <Content Include="$(PkgLLamaSharp_Backend_Cpu)\LLamaSharpRuntimes\$(RuntimeIdentifier)\native\**\*.dll" Exclude="$(PkgLLamaSharp_Backend_Cpu)\LLamaSharpRuntimes\$(RuntimeIdentifier)\native\**\mtmd.dll">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <Link>runtimes\$(RuntimeIdentifier)\native\%(RecursiveDir)%(Filename)%(Extension)</Link>
+            <Visible>false</Visible>
+        </Content>
     </ItemGroup>
 
     <ItemGroup>

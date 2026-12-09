@@ -4987,4 +4987,52 @@
   <data name="AIRenameFailed" xml:space="preserve">
     <value>Couldn't generate names. Try rephrasing your instruction.</value>
   </data>
+  <data name="LocalModelDialogTitle" xml:space="preserve">
+    <value>Download an AI model</value>
+  </data>
+  <data name="LocalModelDialogDescription" xml:space="preserve">
+    <value>Rename with AI and natural language search need an AI model. This PC doesn't have the one built into Windows, so Files can download one that runs on your processor. It stays on this PC and works offline.</value>
+  </data>
+  <data name="LocalModelDownload" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="LocalModelRemove" xml:space="preserve">
+    <value>Remove model</value>
+  </data>
+  <data name="LocalModelInstalled" xml:space="preserve">
+    <value>Downloaded: {0} ({1})</value>
+    <comment>{0} is the model name, {1} its size, e.g. "1.1 GB"</comment>
+  </data>
+  <data name="LocalModelRecommended" xml:space="preserve">
+    <value>Recommended for this PC</value>
+  </data>
+  <data name="LocalModelSlower" xml:space="preserve">
+    <value>More accurate, but slower on this PC</value>
+  </data>
+  <data name="LocalModelFaster" xml:space="preserve">
+    <value>Faster, but less accurate</value>
+  </data>
+  <data name="LocalModelDownloadProgress" xml:space="preserve">
+    <value>Downloading… {0} of {1}</value>
+    <comment>{0} and {1} are sizes, e.g. "0.4 GB of 1.1 GB"</comment>
+  </data>
+  <data name="LocalModelDownloadFailed" xml:space="preserve">
+    <value>Couldn't download the model. Check your internet connection and try again.</value>
+  </data>
+  <data name="LocalModelSourceNote" xml:space="preserve">
+    <value>Models are by Qwen, downloaded from Hugging Face, and licensed under Apache 2.0.</value>
+  </data>
+  <data name="SettingsLocalModel" xml:space="preserve">
+    <value>AI model</value>
+  </data>
+  <data name="SettingsLocalModelNotDownloaded" xml:space="preserve">
+    <value>Used by Rename with AI and natural language search. Not downloaded.</value>
+  </data>
+  <data name="SettingsLocalModelDownloaded" xml:space="preserve">
+    <value>Used by Rename with AI and natural language search. {0} is downloaded.</value>
+    <comment>{0} is the model name and size, e.g. "Qwen2.5 1.5B (1.1 GB)"</comment>
+  </data>
+  <data name="SettingsLocalModelManage" xml:space="preserve">
+    <value>Manage</value>
+  </data>
 </root>

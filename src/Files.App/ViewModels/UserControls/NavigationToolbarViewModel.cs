@@ -335,9 +335,31 @@ namespace Files.App.ViewModels.UserControls
 			OngoingTasksViewModel.PropertyChanged += OngoingTasksViewModel_PropertyChanged;
 
 			UserSettingsService.GeneralSettingsService.PropertyChanged += GeneralSettingsService_PropertyChanged;
+			LocalLanguageModel.InstalledModelChanged += LocalLanguageModel_InstalledModelChanged;
 
 			_ = CheckNaturalLanguageSearchSupportAsync();
 		}
+
+		/// <summary>
+		/// Before a natural language search runs, offers once to download the local AI model when it is
+		/// needed and missing, so the search can be translated instead of matched as plain text.
+		/// </summary>
+		public async Task OfferLocalModelForSearchAsync(string query)
+		{
+			if (!UserSettingsService.GeneralSettingsService.EnableNaturalLanguageSearch ||
+				!NaturalLanguageSearch.IsNaturalLanguageQuery(query) ||
+				LocalLanguageModel.IsInstalled ||
+				LocalLanguageModel.HasDeclined ||
+				!await Task.Run(NaturalLanguageSearch.UsesLocalModel))
+				return;
+
+			await Ioc.Default.GetRequiredService<IDialogService>().ShowDialogAsync(new LocalModelDialogViewModel());
+			if (!LocalLanguageModel.IsInstalled)
+				LocalLanguageModel.HasDeclined = true;
+		}
+
+		private void LocalLanguageModel_InstalledModelChanged(object? sender, EventArgs e)
+			=> _ = CheckNaturalLanguageSearchSupportAsync();
 
 		private async Task CheckNaturalLanguageSearchSupportAsync()
 		{
@@ -1517,6 +1539,7 @@ namespace Files.App.ViewModels.UserControls
 			AppearanceSettingsService.PropertyChanged -= AppearanceSettingsService_PropertyChanged;
 			UserSettingsService.GeneralSettingsService.PropertyChanged -= GeneralSettingsService_PropertyChanged;
 			OngoingTasksViewModel.PropertyChanged -= OngoingTasksViewModel_PropertyChanged;
+			LocalLanguageModel.InstalledModelChanged -= LocalLanguageModel_InstalledModelChanged;
 		}
 	}
 }
