@@ -160,6 +160,22 @@
         </Content>
     </ItemGroup>
 
+    <!--
+        llama.cpp links the Visual C++ runtime and OpenMP dynamically, which aren't on every PC. Ship them app-locally
+        from the Visual Studio redistributable folder (set in a VS developer shell); the app folder is searched when
+        llama.dll loads its dependencies.
+    -->
+    <PropertyGroup>
+        <VcRuntimeRedistDir>$(VCToolsRedistDir)$(Platform)</VcRuntimeRedistDir>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(VCToolsRedistDir)' != '' And Exists('$(VcRuntimeRedistDir)') And Exists('$(PkgLLamaSharp_Backend_Cpu)\LLamaSharpRuntimes\$(RuntimeIdentifier)\native')">
+        <Content Include="$(VcRuntimeRedistDir)\Microsoft.VC*.CRT\msvcp140.dll;$(VcRuntimeRedistDir)\Microsoft.VC*.CRT\vcruntime140.dll;$(VcRuntimeRedistDir)\Microsoft.VC*.CRT\vcruntime140_1.dll;$(VcRuntimeRedistDir)\Microsoft.VC*.OpenMP\vcomp140.dll">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <Link>%(Filename)%(Extension)</Link>
+            <Visible>false</Visible>
+        </Content>
+    </ItemGroup>
+
     <ItemGroup>
         <TargetDeviceFamily Include="Windows.Desktop">
             <TargetPlatformMinVersion>$(TargetPlatformMinVersion)</TargetPlatformMinVersion>
